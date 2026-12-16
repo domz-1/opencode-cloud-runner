@@ -11,9 +11,9 @@
         "apiKey": "ollama"
       },
       "models": {
-        "qwen2.5-coder:3b": {
-          "name": "Qwen 2.5 Coder 3B (Ollama)"
-        }
+        "qwen2.5-coder:3b": { "name": "Qwen 2.5 Coder 3B" },
+        "qwen2.5-coder:7b": { "name": "Qwen 2.5 Coder 7B" },
+        "qwen3:4b": { "name": "Qwen 3 4B" }
       }
     }
   }
