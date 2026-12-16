@@ -92,6 +92,12 @@ jobs:
           path: ~/.opencode
           key: opencode-v2-linux-x64
 
+      - name: Cache Ollama Models
+        uses: actions/cache@v4
+        with:
+          path: ~/.ollama
+          key: ollama-qwen2.5-coder-3b-v1
+
       - name: Install OpenCode CLI (on cache miss)
         run: |
           if [ ! -x "$HOME/.opencode/bin/opencode" ]; then
@@ -190,6 +196,18 @@ jobs:
           if ! has_output && [ "$LAST_CODE" != "124" ] && [ "$OPENCODE_MODEL" != "$FALLBACK_MODEL" ]; then
             echo "no output from $OPENCODE_MODEL; retrying with $FALLBACK_MODEL" >> /tmp/diag.txt
             attempt "$FALLBACK_MODEL"
+          fi
+          if ! has_output && [ "$LAST_CODE" != "124" ]; then
+            echo "no output from cloud free models; starting Ollama fallback (ollama/qwen2.5-coder:3b)" >> /tmp/diag.txt
+            if ! command -v ollama >/dev/null 2>&1; then
+              curl -fsSL https://ollama.com/install.sh | sh >/dev/null 2>&1 || true
+            fi
+            if command -v ollama >/dev/null 2>&1; then
+              OLLAMA_HOST=127.0.0.1:11434 ollama serve >/tmp/ollama.log 2>&1 &
+              sleep 3
+              ollama pull qwen2.5-coder:3b >/dev/null 2>&1 || true
+              attempt "ollama/qwen2.5-coder:3b"
+            fi
           fi
           if [ -n "$PROGRESS_PID" ]; then
             kill "$PROGRESS_PID" >/dev/null 2>&1 || true
