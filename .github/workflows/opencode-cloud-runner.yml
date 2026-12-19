@@ -129,6 +129,7 @@ jobs:
           OPENCODE_LEVEL: ${{ github.event.inputs.level }}
           OPENCODE_READ_ONLY: ${{ github.event.inputs.read_only }}
           ARTIFACT_KEY: ${{ github.event.inputs.artifact_key }}
+          GITHUB_TOKEN: ${{ secrets.GH_PAT }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
@@ -196,6 +197,10 @@ jobs:
           if ! has_output && [ "$LAST_CODE" != "124" ] && [ "$OPENCODE_MODEL" != "$FALLBACK_MODEL" ]; then
             echo "no output from $OPENCODE_MODEL; retrying with $FALLBACK_MODEL" >> /tmp/diag.txt
             attempt "$FALLBACK_MODEL"
+          fi
+          if ! has_output && [ "$LAST_CODE" != "124" ] && [ -n "$GITHUB_TOKEN" ]; then
+            echo "no output from opencode free models; retrying with github-models/gpt-4o-mini" >> /tmp/diag.txt
+            attempt "github-models/gpt-4o-mini"
           fi
           if ! has_output && [ "$LAST_CODE" != "124" ]; then
             echo "no output from cloud free models; starting Ollama fallback (ollama/qwen2.5-coder:3b)" >> /tmp/diag.txt

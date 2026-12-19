@@ -3,6 +3,18 @@
   "instructions": ["~/.config/opencode/fable-agents.md"],
   "skills": ["~/.config/opencode/skills"],
   "provider": {
+    "github-models": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "GitHub Models (Free)",
+      "options": {
+        "baseURL": "https://models.inference.ai.azure.com",
+        "apiKey": "{env:GITHUB_TOKEN}"
+      },
+      "models": {
+        "gpt-4o-mini": { "name": "GPT-4o Mini (GitHub Models)" },
+        "DeepSeek-V3": { "name": "DeepSeek V3 (GitHub Models)" }
+      }
+    },
     "ollama": {
       "npm": "@ai-sdk/openai-compatible",
       "name": "Ollama Local",
