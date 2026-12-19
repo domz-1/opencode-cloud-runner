@@ -51,6 +51,11 @@ on:
         required: false
         default: ""
         type: string
+      extra_skills_b64:
+        description: "Gzipped base64 JSON map of extra local SKILL.md files to install"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -79,11 +84,30 @@ jobs:
           fetch-depth: 1
 
       - name: Install OpenCode Config & Skills
+        env:
+          EXTRA_SKILLS_B64: ${{ github.event.inputs.extra_skills_b64 }}
         run: |
           mkdir -p ~/.config/opencode
           cp runner-assets/config/opencode.json ~/.config/opencode/opencode.json
           cp runner-assets/config/fable-agents.md ~/.config/opencode/fable-agents.md
           cp -r runner-assets/skills ~/.config/opencode/skills
+          if [ -n "$EXTRA_SKILLS_B64" ]; then
+            node -e '
+              const fs = require("fs");
+              const path = require("path");
+              const zlib = require("zlib");
+              const raw = zlib.gunzipSync(Buffer.from(process.env.EXTRA_SKILLS_B64, "base64")).toString("utf8");
+              const skills = JSON.parse(raw);
+              const base = path.join(process.env.HOME, ".config/opencode/skills");
+              for (const [name, content] of Object.entries(skills)) {
+                const safe = name.replace(/[^a-zA-Z0-9._-]/g, "");
+                if (!safe) continue;
+                const dir = path.join(base, safe);
+                fs.mkdirSync(dir, { recursive: true });
+                fs.writeFileSync(path.join(dir, "SKILL.md"), String(content), "utf8");
+              }
+            '
+          fi
 
       - name: Cache OpenCode CLI
         id: cache-opencode
