@@ -153,6 +153,7 @@ jobs:
           OPENCODE_LEVEL: ${{ github.event.inputs.level }}
           OPENCODE_READ_ONLY: ${{ github.event.inputs.read_only }}
           ARTIFACT_KEY: ${{ github.event.inputs.artifact_key }}
+          NOTIFY_TOPIC: ${{ github.event.inputs.notify_topic }}
           GITHUB_TOKEN: ${{ secrets.GH_PAT }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
