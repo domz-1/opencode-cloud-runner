@@ -184,6 +184,7 @@ jobs:
                 MSG=$(node -e '
                   const fs = require("fs");
                   const path = require("path");
+                  const { execSync } = require("child_process");
                   const elapsed = Math.floor((Date.now()/1000 - Number(process.argv[1])) / 60);
                   const secs = Math.floor(Date.now()/1000 - Number(process.argv[1])) % 60;
                   let steps = 0, lastAction = "booting/thinking", lastText = "";
@@ -202,14 +203,26 @@ jobs:
                           lastAction = shortTarget ? `${tool}(${shortTarget})` : String(tool);
                         }
                         if (ev.type === "text" && p.text) {
-                          lastText = String(p.text).replace(/\s+/g, " ").trim().slice(-60);
+                          lastText = String(p.text).replace(/\s+/g, " ").trim().slice(-80);
                         }
                       } catch {}
                     }
                   } catch {}
+                  let gitSummary = "";
+                  try {
+                    const st = execSync("git status --short", { cwd: "/tmp/work", encoding: "utf8", timeout: 2000 }).trim();
+                    if (st) {
+                      const files = st.split("\n").filter(Boolean).map(l => path.basename(l.slice(3).trim()));
+                      const diffStat = execSync("git diff --shortstat", { cwd: "/tmp/work", encoding: "utf8", timeout: 2000 }).trim();
+                      const ins = (diffStat.match(/(\d+)\s+insertion/) || [])[1] || "0";
+                      const del = (diffStat.match(/(\d+)\s+deletion/) || [])[1] || "0";
+                      const recent = files.slice(-3).join(", ");
+                      gitSummary = ` | files: ${files.length} (+${ins}/-${del}: ${recent})`;
+                    }
+                  } catch {}
                   const t = elapsed > 0 ? `${elapsed}m${secs}s` : `${secs}s`;
                   const tail = lastText ? ` | "${lastText}"` : "";
-                  console.log(`progress:${process.argv[2]}|${t}|${steps} steps|action: ${lastAction}${tail}`);
+                  console.log(`progress:${process.argv[2]}|${t}|${steps} steps|action: ${lastAction}${gitSummary}${tail}`);
                 ' "$START_TS" "${{ github.run_id }}")
                 curl -fsS -d "$MSG" "https://ntfy.sh/${NOTIFY_TOPIC}" >/dev/null 2>&1 || true
               done
