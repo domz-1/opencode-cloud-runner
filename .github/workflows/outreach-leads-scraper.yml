@@ -1,0 +1,126 @@
+name: Outreach Leads Scraper (EU & GCC)
+
+on:
+  workflow_dispatch:
+    inputs:
+      depth:
+        description: "Google Maps scroll depth per query (1-5)"
+        required: false
+        default: "2"
+
+jobs:
+  scrape-and-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Prepare queries
+        run: |
+          mkdir -p out
+          cat <<'EOF' > queries.txt
+          padel club Madrid
+          padel club Barcelona
+          padel club London
+          padel club Manchester
+          padel club Milan
+          padel club Rome
+          padel club Amsterdam
+          padel club Stockholm
+          padel club Paris
+          padel club Lisbon
+          padel club Munich
+          padel club Brussels
+          tennis club London
+          tennis club Madrid
+          tennis club Milan
+          squash club London
+          padel club Dubai
+          padel club Abu Dhabi
+          padel club Riyadh
+          padel club Jeddah
+          padel club Doha
+          padel club Kuwait
+          padel club Manama
+          tennis club Dubai
+          tennis club Riyadh
+          EOF
+
+      - name: Run gosom/google-maps-scraper
+        run: |
+          docker run --rm \
+            -v "$PWD/queries.txt:/queries.txt" \
+            -v "$PWD/out:/out" \
+            gosom/google-maps-scraper:latest \
+            -input /queries.txt \
+            -results /out/raw_results.csv \
+            -email \
+            -depth "${{ inputs.depth || '2' }}" \
+            -c 4
+
+      - name: Deduplicate & MX-verify leads
+        run: |
+          python3 - <<'PY'
+          import csv, re, subprocess, json
+
+          email_re = re.compile(r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$')
+          bad_tokens = ('noreply', 'no-reply', 'sentry', 'wixpress', 'example.com', '.png', '.jpg', '.jpeg', '.webp')
+          seen = set()
+          mx_cache = {}
+          verified = []
+
+          def has_mx(domain):
+              if domain in mx_cache:
+                  return mx_cache[domain]
+              try:
+                  out = subprocess.check_output(['dig', '+short', 'MX', domain], timeout=5, text=True).strip()
+                  ok = bool(out)
+              except Exception:
+                  ok = False
+              mx_cache[domain] = ok
+              return ok
+
+          with open('out/raw_results.csv', newline='', encoding='utf-8', errors='ignore') as f:
+              reader = csv.DictReader(f)
+              for row in reader:
+                  name = (row.get('title') or '').strip()
+                  raw_emails = (row.get('emails') or '').replace(';', ',').split(',')
+                  website = (row.get('website') or '').strip()
+                  phone = (row.get('phone') or '').strip()
+                  address = (row.get('address') or '').strip()
+                  for e in raw_emails:
+                      email = e.strip().lower()
+                      if not email or email in seen:
+                          continue
+                      if not email_re.match(email) or any(t in email for t in bad_tokens):
+                          continue
+                      domain = email.split('@', 1)[1]
+                      if not has_mx(domain):
+                          continue
+                      seen.add(email)
+                      verified.append({
+                          'venue_name': name or domain,
+                          'email': email,
+                          'website': website,
+                          'phone': phone,
+                          'address': address,
+                      })
+
+          with open('out/verified_leads.csv', 'w', newline='', encoding='utf-8') as f:
+              writer = csv.DictWriter(f, fieldnames=['venue_name', 'email', 'website', 'phone', 'address'])
+              writer.writeheader()
+              writer.writerows(verified)
+
+          with open('out/verified_leads.json', 'w', encoding='utf-8') as f:
+              json.dump(verified, f, ensure_ascii=False, indent=2)
+
+          print(f'VERIFIED_LEADS_COUNT={len(verified)}')
+          PY
+
+      - name: Upload verified leads artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bokd-verified-leads
+          path: |
+            out/verified_leads.csv
+            out/verified_leads.json
+          retention-days: 7
