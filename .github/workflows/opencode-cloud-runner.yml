@@ -234,6 +234,10 @@ jobs:
           fi
 
           FINAL_PROMPT="$OPENCODE_PROMPT"
+          if [ -f "/tmp/work/.opencode/project-memory.md" ]; then
+            MEM_CONTENT=$(head -c 6000 /tmp/work/.opencode/project-memory.md)
+            FINAL_PROMPT="$(printf '<project_memory>\n%s\n</project_memory>\n\n%s' "$MEM_CONTENT" "$FINAL_PROMPT")"
+          fi
           if [ -n "$OPENCODE_LEVEL" ] && [ "$OPENCODE_LEVEL" != "auto" ]; then
             FINAL_PROMPT="$(printf 'fable level: %s\n\n%s' "$OPENCODE_LEVEL" "$OPENCODE_PROMPT")"
           fi
