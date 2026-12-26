@@ -86,6 +86,11 @@ on:
         required: false
         default: ""
         type: string
+      services:
+        description: "Comma-separated Docker services to start in VM (postgres,redis,mysql)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -207,6 +212,76 @@ jobs:
             git add -A && git commit -m "temp: local base" >/dev/null 2>&1 || true
           fi
 
+      - name: Start Requested Cloud Services (Docker)
+        if: ${{ github.event.inputs.services != '' }}
+        env:
+          REQ_SERVICES: ${{ github.event.inputs.services }}
+        run: |
+          INFO=""
+          IFS=',' read -ra SVCS <<< "$REQ_SERVICES"
+          for raw in "${SVCS[@]}"; do
+            svc=$(echo "$raw" | tr '[:upper:]' '[:lower:]' | xargs)
+            case "$svc" in
+              postgres|postgresql|pg)
+                docker run -d --name oc-postgres -p 5432:5432 \
+                  -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=test \
+                  postgres:16-alpine >/dev/null 2>&1
+                for i in $(seq 1 30); do
+                  docker exec oc-postgres pg_isready -U postgres >/dev/null 2>&1 && break
+                  sleep 1
+                done
+                {
+                  echo "DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/test"
+                  echo "PGHOST=127.0.0.1"
+                  echo "PGPORT=5432"
+                  echo "PGUSER=postgres"
+                  echo "PGPASSWORD=postgres"
+                  echo "PGDATABASE=test"
+                } >> "$GITHUB_ENV"
+                INFO="${INFO}- PostgreSQL 16 running on 127.0.0.1:5432 (DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/test)\n"
+                ;;
+              redis)
+                docker run -d --name oc-redis -p 6379:6379 redis:7-alpine >/dev/null 2>&1
+                for i in $(seq 1 20); do
+                  docker exec oc-redis redis-cli ping >/dev/null 2>&1 && break
+                  sleep 1
+                done
+                {
+                  echo "REDIS_URL=redis://127.0.0.1:6379"
+                  echo "REDIS_HOST=127.0.0.1"
+                  echo "REDIS_PORT=6379"
+                } >> "$GITHUB_ENV"
+                INFO="${INFO}- Redis 7 running on 127.0.0.1:6379 (REDIS_URL=redis://127.0.0.1:6379)\n"
+                ;;
+              mysql)
+                docker run -d --name oc-mysql -p 3306:3306 \
+                  -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=test \
+                  mysql:8 >/dev/null 2>&1
+                for i in $(seq 1 45); do
+                  docker exec oc-mysql mysqladmin ping -h 127.0.0.1 -uroot -proot --silent >/dev/null 2>&1 && break
+                  sleep 1
+                done
+                {
+                  echo "MYSQL_URL=mysql://root:root@127.0.0.1:3306/test"
+                  echo "DB_CONNECTION=mysql"
+                  echo "DB_HOST=127.0.0.1"
+                  echo "DB_PORT=3306"
+                  echo "DB_DATABASE=test"
+                  echo "DB_USERNAME=root"
+                  echo "DB_PASSWORD=root"
+                } >> "$GITHUB_ENV"
+                INFO="${INFO}- MySQL 8 running on 127.0.0.1:3306 (MYSQL_URL=mysql://root:root@127.0.0.1:3306/test)\n"
+                ;;
+            esac
+          done
+          if [ -n "$INFO" ]; then
+            {
+              echo "ACTIVE_SERVICES_INFO<<EOF"
+              printf "%b" "$INFO"
+              echo "EOF"
+            } >> "$GITHUB_ENV"
+          fi
+
       - name: Run OpenCode Headless
         working-directory: /tmp/work
         env:
@@ -234,12 +309,15 @@ jobs:
           fi
 
           FINAL_PROMPT="$OPENCODE_PROMPT"
+          if [ -n "${ACTIVE_SERVICES_INFO:-}" ]; then
+            FINAL_PROMPT="$(printf '<cloud_services>\nThe following live Docker services are running and ready on localhost for migrations and integration tests:\n%s</cloud_services>\n\n%s' "$ACTIVE_SERVICES_INFO" "$FINAL_PROMPT")"
+          fi
           if [ -f "/tmp/work/.opencode/project-memory.md" ]; then
             MEM_CONTENT=$(head -c 6000 /tmp/work/.opencode/project-memory.md)
             FINAL_PROMPT="$(printf '<project_memory>\n%s\n</project_memory>\n\n%s' "$MEM_CONTENT" "$FINAL_PROMPT")"
           fi
           if [ -n "$OPENCODE_LEVEL" ] && [ "$OPENCODE_LEVEL" != "auto" ]; then
-            FINAL_PROMPT="$(printf 'fable level: %s\n\n%s' "$OPENCODE_LEVEL" "$OPENCODE_PROMPT")"
+            FINAL_PROMPT="$(printf 'fable level: %s\n\n%s' "$OPENCODE_LEVEL" "$FINAL_PROMPT")"
           fi
 
           # Run OpenCode with a hard per-attempt cap. If a free model returns nothing
