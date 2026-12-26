@@ -66,6 +66,26 @@ on:
         required: false
         default: ""
         type: string
+      review:
+        description: "Run a second-pass self-review on the git diff"
+        required: false
+        default: false
+        type: boolean
+      auto_format:
+        description: "Auto-format changed files (prettier/pint) before packaging patch"
+        required: false
+        default: false
+        type: boolean
+      phone_topic:
+        description: "Optional ntfy.sh topic for mobile completion notification"
+        required: false
+        default: ""
+        type: string
+      visual_check:
+        description: "Optional HTML file path to capture a headless preview screenshot"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -79,12 +99,16 @@ jobs:
         env:
           ARTIFACT_KEY: ${{ github.event.inputs.artifact_key }}
           NOTIFY_TOPIC: ${{ github.event.inputs.notify_topic }}
+          PHONE_TOPIC: ${{ github.event.inputs.phone_topic }}
         run: |
           if [ -n "$ARTIFACT_KEY" ]; then
             echo "::add-mask::$ARTIFACT_KEY"
           fi
           if [ -n "$NOTIFY_TOPIC" ]; then
             echo "::add-mask::$NOTIFY_TOPIC"
+          fi
+          if [ -n "$PHONE_TOPIC" ]; then
+            echo "::add-mask::$PHONE_TOPIC"
           fi
 
       - name: Load Runner Config & Skills (Ripple HUD + Curated Pack)
@@ -192,6 +216,9 @@ jobs:
           OPENCODE_LEVEL: ${{ github.event.inputs.level }}
           OPENCODE_READ_ONLY: ${{ github.event.inputs.read_only }}
           GATE_CMD: ${{ github.event.inputs.gate_cmd }}
+          REVIEW_PASS: ${{ github.event.inputs.review }}
+          AUTO_FORMAT: ${{ github.event.inputs.auto_format }}
+          VISUAL_CHECK: ${{ github.event.inputs.visual_check }}
           ARTIFACT_KEY: ${{ github.event.inputs.artifact_key }}
           NOTIFY_TOPIC: ${{ github.event.inputs.notify_topic }}
           GITHUB_TOKEN: ${{ secrets.GH_PAT }}
@@ -338,6 +365,34 @@ jobs:
               attempt "${LAST_USED_MODEL:-$OPENCODE_MODEL}" "$FIX_PROMPT"
             fi
           fi
+          if [ "$REVIEW_PASS" = "true" ] && [ "$IS_READ_ONLY" != "true" ] && has_output; then
+            CUR_DIFF=$(git diff | head -c 16000)
+            if [ -n "$CUR_DIFF" ]; then
+              echo "running self-review pass on git diff" >> /tmp/diag.txt
+              REV_PROMPT="$(printf 'Review the current uncommitted git diff for bugs, missing edge cases, broken imports, or scope creep. Fix any real issues directly without committing:\n```diff\n%s\n```' "$CUR_DIFF")"
+              attempt "${LAST_USED_MODEL:-$OPENCODE_MODEL}" "$REV_PROMPT"
+            fi
+          fi
+          if [ "$AUTO_FORMAT" = "true" ] && [ "$IS_READ_ONLY" != "true" ]; then
+            CHANGED_JS=$(git status --short | awk '{print $2}' | grep -E '\.(js|mjs|cjs|ts|tsx|vue|json|css|html|md)$' || true)
+            if [ -n "$CHANGED_JS" ]; then
+              npx -y prettier --write $CHANGED_JS >/dev/null 2>&1 || true
+            fi
+            CHANGED_PHP=$(git status --short | awk '{print $2}' | grep -E '\.php$' || true)
+            if [ -n "$CHANGED_PHP" ] && [ -x "./vendor/bin/pint" ]; then
+              ./vendor/bin/pint $CHANGED_PHP >/dev/null 2>&1 || true
+            fi
+          fi
+          if [ -n "$VISUAL_CHECK" ] && [ -f "/tmp/work/$VISUAL_CHECK" ]; then
+            CHROME_BIN=$(command -v chromium || command -v google-chrome || command -v chromium-browser || true)
+            if [ -n "$CHROME_BIN" ]; then
+              "$CHROME_BIN" --headless --disable-gpu --screenshot=/tmp/preview.png --window-size=1440,900 "file:///tmp/work/$VISUAL_CHECK" >/dev/null 2>&1 || true
+              if [ -f "/tmp/preview.png" ] && [ -n "$ARTIFACT_KEY" ]; then
+                openssl enc -aes-256-cbc -pbkdf2 -salt -in /tmp/preview.png -out /tmp/preview.png.enc -pass env:ARTIFACT_KEY
+                rm -f /tmp/preview.png
+              fi
+            fi
+          fi
           if [ -n "$PROGRESS_PID" ]; then
             kill "$PROGRESS_PID" >/dev/null 2>&1 || true
           fi
@@ -378,11 +433,19 @@ jobs:
             /tmp/opencode.patch*
             /tmp/final.txt*
             /tmp/diag.txt*
+            /tmp/preview.png*
           retention-days: 1
 
       - name: Notify Completion via ntfy
-        if: always() && github.event.inputs.notify_topic != ''
+        if: always() && (github.event.inputs.notify_topic != '' || github.event.inputs.phone_topic != '')
         env:
           NOTIFY_TOPIC: ${{ github.event.inputs.notify_topic }}
+          PHONE_TOPIC: ${{ github.event.inputs.phone_topic }}
+          TARGET_REPO: ${{ github.event.inputs.target_repo }}
         run: |
-          curl -fsS -d "done:${{ github.run_id }}" "https://ntfy.sh/${NOTIFY_TOPIC}" >/dev/null 2>&1 || true
+          if [ -n "$NOTIFY_TOPIC" ]; then
+            curl -fsS -d "done:${{ github.run_id }}" "https://ntfy.sh/${NOTIFY_TOPIC}" >/dev/null 2>&1 || true
+          fi
+          if [ -n "$PHONE_TOPIC" ]; then
+            curl -fsS -H "Title: OpenCode Cloud Done (${TARGET_REPO})" -d "Run ${{ github.run_id }} finished (${{ job.status }})." "https://ntfy.sh/${PHONE_TOPIC}" >/dev/null 2>&1 || true
+          fi
