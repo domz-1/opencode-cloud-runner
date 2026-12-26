@@ -56,6 +56,16 @@ on:
         required: false
         default: ""
         type: string
+      mcps:
+        description: "Comma-separated opt-in MCPs (e.g. icons,context7)"
+        required: false
+        default: ""
+        type: string
+      gate_cmd:
+        description: "Optional verification command to run before packaging patch"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -86,11 +96,29 @@ jobs:
       - name: Install OpenCode Config & Skills
         env:
           EXTRA_SKILLS_B64: ${{ github.event.inputs.extra_skills_b64 }}
+          OPT_IN_MCPS: ${{ github.event.inputs.mcps }}
         run: |
           mkdir -p ~/.config/opencode
           cp runner-assets/config/opencode.json ~/.config/opencode/opencode.json
           cp runner-assets/config/fable-agents.md ~/.config/opencode/fable-agents.md
           cp -r runner-assets/skills ~/.config/opencode/skills
+          if [ -n "$OPT_IN_MCPS" ]; then
+            node -e '
+              const fs = require("fs");
+              const path = require("path");
+              const cfgPath = path.join(process.env.HOME, ".config/opencode/opencode.json");
+              const cfg = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
+              cfg.mcp = cfg.mcp || {};
+              const wanted = process.env.OPT_IN_MCPS.split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
+              if (wanted.includes("icons") || wanted.includes("icons-d2")) {
+                cfg.mcp["icons-d2"] = { type: "local", command: ["npx", "-y", "@icons-d2/mcp"] };
+              }
+              if (wanted.includes("context7")) {
+                cfg.mcp["context7"] = { type: "local", command: ["npx", "-y", "@upstash/context7-mcp"] };
+              }
+              fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2) + "\n");
+            '
+          fi
           if [ -n "$EXTRA_SKILLS_B64" ]; then
             node -e '
               const fs = require("fs");
@@ -122,6 +150,17 @@ jobs:
           path: ~/.ollama
           key: ollama-qwen2.5-coder-3b-v1
 
+      - name: Cache Package Managers (Bun & Composer)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.bun/install/cache
+            ~/.cache/composer
+          key: pkg-cache-${{ github.event.inputs.target_repo }}-${{ github.event.inputs.target_branch }}
+          restore-keys: |
+            pkg-cache-${{ github.event.inputs.target_repo }}-
+            pkg-cache-
+
       - name: Install OpenCode CLI (on cache miss)
         run: |
           if [ ! -x "$HOME/.opencode/bin/opencode" ]; then
@@ -152,6 +191,7 @@ jobs:
           OPENCODE_MODE: ${{ github.event.inputs.mode }}
           OPENCODE_LEVEL: ${{ github.event.inputs.level }}
           OPENCODE_READ_ONLY: ${{ github.event.inputs.read_only }}
+          GATE_CMD: ${{ github.event.inputs.gate_cmd }}
           ARTIFACT_KEY: ${{ github.event.inputs.artifact_key }}
           NOTIFY_TOPIC: ${{ github.event.inputs.notify_topic }}
           GITHUB_TOKEN: ${{ secrets.GH_PAT }}
@@ -232,9 +272,33 @@ jobs:
 
           attempt() {
             local model="$1"
+            local prompt_text="${2:-$FINAL_PROMPT}"
             local code=0
-            timeout 340m opencode run -m "$model" $AGENT_FLAG --format json "$FINAL_PROMPT" > /tmp/events.jsonl 2> /tmp/opencode.stderr.log || code=$?
+            : > /tmp/events.jsonl
+            timeout 340m opencode run -m "$model" $AGENT_FLAG --format json "$prompt_text" > /tmp/events.jsonl 2> /tmp/opencode.stderr.log &
+            local oc_pid=$!
+            local last_sz=0
+            local stale_secs=0
+            while kill -0 "$oc_pid" 2>/dev/null; do
+              sleep 15
+              local sz=$(stat -c%s /tmp/events.jsonl 2>/dev/null || echo 0)
+              if [ "$sz" != "$last_sz" ]; then
+                last_sz="$sz"
+                stale_secs=0
+              else
+                stale_secs=$((stale_secs + 15))
+                if [ "$stale_secs" -ge 300 ]; then
+                  echo "stall watchdog: no events for 300s on $model; killing pid $oc_pid" >> /tmp/diag.txt
+                  kill -TERM "$oc_pid" 2>/dev/null || true
+                  sleep 2
+                  kill -KILL "$oc_pid" 2>/dev/null || true
+                  break
+                fi
+              fi
+            done
+            wait "$oc_pid" || code=$?
             LAST_CODE=$code
+            LAST_USED_MODEL="$model"
             echo "attempt model=$model exit=$code events=$(wc -l < /tmp/events.jsonl)" >> /tmp/diag.txt
             tail -n 15 /tmp/opencode.stderr.log >> /tmp/diag.txt 2>/dev/null || true
             return 0
@@ -264,6 +328,14 @@ jobs:
               sleep 3
               ollama pull qwen2.5-coder:3b >/dev/null 2>&1 || true
               attempt "ollama/qwen2.5-coder:3b"
+            fi
+          fi
+          if [ -n "$GATE_CMD" ] && [ "$IS_READ_ONLY" != "true" ] && has_output; then
+            if ! bash -lc "$GATE_CMD" > /tmp/gate.log 2>&1; then
+              echo "gate failed; triggering 1 automatic self-fix pass on ${LAST_USED_MODEL:-$OPENCODE_MODEL}" >> /tmp/diag.txt
+              GATE_ERR=$(tail -n 60 /tmp/gate.log)
+              FIX_PROMPT="$(printf 'The verification gate command `%s` failed with:\n```\n%s\n```\nFix the errors cleanly without committing.' "$GATE_CMD" "$GATE_ERR")"
+              attempt "${LAST_USED_MODEL:-$OPENCODE_MODEL}" "$FIX_PROMPT"
             fi
           fi
           if [ -n "$PROGRESS_PID" ]; then
