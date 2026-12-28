@@ -6,7 +6,11 @@ on:
       depth:
         description: "Google Maps scroll depth per query (1-5)"
         required: false
-        default: "2"
+        default: "5"
+      batch:
+        description: "Query batch to run"
+        required: false
+        default: "eu_padel_tennis"
 
 jobs:
   scrape-and-verify:
@@ -17,7 +21,154 @@ jobs:
       - name: Prepare queries
         run: |
           mkdir -p out
-          cat <<'EOF' > queries.txt
+          case "${{ inputs.batch || 'eu_padel_tennis' }}" in
+            eu_gym_fitness)
+              cat <<'EOF' > queries.txt
+          gym London
+          gym Manchester
+          gym Birmingham
+          fitness studio London
+          fitness studio Paris
+          gym Madrid
+          gym Barcelona
+          gym Valencia
+          gym Milan
+          gym Rome
+          gym Berlin
+          gym Munich
+          gym Hamburg
+          gym Amsterdam
+          gym Rotterdam
+          gym Brussels
+          gym Zurich
+          gym Vienna
+          gym Lisbon
+          gym Porto
+          gym Stockholm
+          gym Copenhagen
+          gym Oslo
+          gym Dublin
+          gym Warsaw
+          EOF
+              ;;
+            eu_coworking_pilates)
+              cat <<'EOF' > queries.txt
+          pilates studio London
+          pilates studio Paris
+          pilates studio Madrid
+          pilates studio Barcelona
+          pilates studio Milan
+          pilates studio Amsterdam
+          pilates studio Berlin
+          pilates studio Munich
+          pilates studio Zurich
+          pilates studio Vienna
+          pilates studio Stockholm
+          pilates studio Lisbon
+          yoga studio London
+          yoga studio Madrid
+          yoga studio Milan
+          coworking space London
+          coworking space Berlin
+          coworking space Amsterdam
+          coworking space Madrid
+          coworking space Barcelona
+          coworking space Paris
+          coworking space Milan
+          coworking space Lisbon
+          coworking space Dublin
+          coworking space Stockholm
+          EOF
+              ;;
+            gcc_sports_all)
+              cat <<'EOF' > queries.txt
+          sports club Dubai
+          sports club Abu Dhabi
+          sports club Sharjah
+          sports club Riyadh
+          sports club Jeddah
+          sports club Dammam
+          sports club Khobar
+          sports club Doha
+          sports club Kuwait
+          sports club Manama
+          sports club Muscat
+          gym Dubai
+          gym Abu Dhabi
+          gym Riyadh
+          gym Jeddah
+          gym Doha
+          gym Kuwait
+          gym Manama
+          fitness studio Dubai
+          fitness studio Riyadh
+          pilates studio Dubai
+          pilates studio Riyadh
+          coworking space Dubai
+          coworking space Riyadh
+          coworking space Doha
+          EOF
+              ;;
+            uk_eu_football_squash)
+              cat <<'EOF' > queries.txt
+          football club London
+          5 a side football London
+          football academy Manchester
+          squash club London
+          squash club Manchester
+          squash club Berlin
+          squash club Munich
+          squash club Amsterdam
+          squash club Paris
+          squash club Madrid
+          squash club Milan
+          squash club Stockholm
+          squash club Zurich
+          tennis club Paris
+          tennis club Berlin
+          tennis club Munich
+          tennis club Amsterdam
+          tennis club Brussels
+          tennis club Lisbon
+          tennis club Barcelona
+          tennis club Rome
+          tennis club Vienna
+          tennis club Zurich
+          tennis club Stockholm
+          sports club London
+          EOF
+              ;;
+            eu_nordics_benelux)
+              cat <<'EOF' > queries.txt
+          padel club Valencia
+          padel club Seville
+          padel club Malaga
+          padel club Bilbao
+          padel club Zaragoza
+          padel club Lyon
+          padel club Marseille
+          padel club Nice
+          padel club Bordeaux
+          padel club Turin
+          padel club Florence
+          padel club Bologna
+          padel club Naples
+          padel club Rotterdam
+          padel club Utrecht
+          padel club Eindhoven
+          padel club Antwerp
+          padel club Ghent
+          padel club Gothenburg
+          padel club Malmo
+          padel club Copenhagen
+          padel club Aarhus
+          padel club Oslo
+          padel club Helsinki
+          padel club Zurich
+          EOF
+              ;;
+            *)
+              cat <<'EOF' > queries.txt
           padel club Madrid
           padel club Barcelona
           padel club London
@@ -44,6 +195,8 @@ jobs:
           tennis club Dubai
           tennis club Riyadh
           EOF
+              ;;
+          esac
 
       - name: Run gosom/google-maps-scraper
         run: |
@@ -54,7 +207,7 @@ jobs:
             -input /queries.txt \
             -results /out/raw_results.csv \
             -email \
-            -depth "${{ inputs.depth || '2' }}" \
+            -depth "${{ inputs.depth || '5' }}" \
             -c 4
 
       - name: Deduplicate & MX-verify leads
@@ -119,7 +272,7 @@ jobs:
       - name: Upload verified leads artifact
         uses: actions/upload-artifact@v4
         with:
-          name: bokd-verified-leads
+          name: bokd-verified-leads-${{ inputs.batch || 'eu_padel_tennis' }}
           path: |
             out/verified_leads.csv
             out/verified_leads.json
