@@ -1,4 +1,4 @@
-name: Outreach Leads Scraper (EU & GCC)
+name: Outreach Leads Scraper (Global Wave 2)
 
 on:
   workflow_dispatch:
@@ -10,7 +10,7 @@ on:
       batch:
         description: "Query batch to run"
         required: false
-        default: "eu_padel_tennis"
+        default: "us_padel_pickleball"
 
 jobs:
   scrape-and-verify:
@@ -21,179 +21,179 @@ jobs:
       - name: Prepare queries
         run: |
           mkdir -p out
-          case "${{ inputs.batch || 'eu_padel_tennis' }}" in
-            eu_gym_fitness)
+          case "${{ inputs.batch || 'us_padel_pickleball' }}" in
+            us_gyms_fitness)
               cat <<'EOF' > queries.txt
-          gym London
-          gym Manchester
-          gym Birmingham
-          fitness studio London
-          fitness studio Paris
-          gym Madrid
-          gym Barcelona
-          gym Valencia
-          gym Milan
-          gym Rome
-          gym Berlin
-          gym Munich
-          gym Hamburg
-          gym Amsterdam
-          gym Rotterdam
-          gym Brussels
-          gym Zurich
-          gym Vienna
-          gym Lisbon
-          gym Porto
-          gym Stockholm
-          gym Copenhagen
-          gym Oslo
-          gym Dublin
-          gym Warsaw
+          gym Miami
+          gym Austin
+          gym Los Angeles
+          gym New York
+          gym Houston
+          gym Dallas
+          gym Phoenix
+          gym San Diego
+          gym Chicago
+          gym Atlanta
+          gym Denver
+          gym Boston
+          gym Seattle
+          gym Toronto
+          gym Vancouver
+          fitness studio Miami
+          fitness studio Austin
+          fitness studio Los Angeles
+          fitness studio New York
+          fitness studio Toronto
+          pilates studio Miami
+          pilates studio Austin
+          pilates studio Los Angeles
+          pilates studio New York
+          pilates studio Toronto
           EOF
               ;;
-            eu_coworking_pilates)
+            eu_east_central)
               cat <<'EOF' > queries.txt
-          pilates studio London
-          pilates studio Paris
-          pilates studio Madrid
-          pilates studio Barcelona
-          pilates studio Milan
-          pilates studio Amsterdam
-          pilates studio Berlin
-          pilates studio Munich
-          pilates studio Zurich
-          pilates studio Vienna
-          pilates studio Stockholm
-          pilates studio Lisbon
-          yoga studio London
-          yoga studio Madrid
-          yoga studio Milan
-          coworking space London
-          coworking space Berlin
-          coworking space Amsterdam
-          coworking space Madrid
-          coworking space Barcelona
-          coworking space Paris
-          coworking space Milan
-          coworking space Lisbon
-          coworking space Dublin
-          coworking space Stockholm
+          padel club Prague
+          padel club Budapest
+          padel club Bucharest
+          padel club Sofia
+          padel club Athens
+          padel club Zagreb
+          padel club Belgrade
+          padel club Krakow
+          padel club Warsaw
+          gym Prague
+          gym Budapest
+          gym Bucharest
+          gym Sofia
+          gym Athens
+          gym Zagreb
+          gym Krakow
+          gym Bratislava
+          gym Tallinn
+          gym Riga
+          gym Vilnius
+          tennis club Prague
+          tennis club Budapest
+          tennis club Athens
+          sports club Prague
+          sports club Warsaw
           EOF
               ;;
-            gcc_sports_all)
+            uk_regional_sports)
               cat <<'EOF' > queries.txt
-          sports club Dubai
-          sports club Abu Dhabi
-          sports club Sharjah
-          sports club Riyadh
-          sports club Jeddah
-          sports club Dammam
-          sports club Khobar
-          sports club Doha
-          sports club Kuwait
-          sports club Manama
-          sports club Muscat
-          gym Dubai
-          gym Abu Dhabi
-          gym Riyadh
-          gym Jeddah
-          gym Doha
-          gym Kuwait
-          gym Manama
-          fitness studio Dubai
-          fitness studio Riyadh
+          padel club Bristol
+          padel club Leeds
+          padel club Liverpool
+          padel club Edinburgh
+          padel club Glasgow
+          padel club Sheffield
+          padel club Newcastle
+          padel club Nottingham
+          padel club Cardiff
+          padel club Belfast
+          gym Bristol
+          gym Leeds
+          gym Liverpool
+          gym Edinburgh
+          gym Glasgow
+          gym Sheffield
+          gym Newcastle
+          gym Nottingham
+          gym Cardiff
+          gym Oxford
+          gym Cambridge
+          tennis club Bristol
+          tennis club Edinburgh
+          sports club Leeds
+          sports club Glasgow
+          EOF
+              ;;
+            gcc_mena_expand)
+              cat <<'EOF' > queries.txt
+          padel club Cairo
+          padel club New Cairo
+          padel club Alexandria
+          padel club Giza
+          padel club Amman
+          padel club Beirut
+          padel club Casablanca
+          padel club Marrakech
+          padel club Muscat
+          padel club Sharjah
+          padel club Al Ain
+          gym Cairo
+          gym New Cairo
+          gym Alexandria
+          gym Amman
+          gym Beirut
+          gym Casablanca
+          gym Muscat
+          sports club Cairo
+          sports club Alexandria
+          sports club Amman
+          sports club Casablanca
+          pilates studio Cairo
           pilates studio Dubai
-          pilates studio Riyadh
-          coworking space Dubai
-          coworking space Riyadh
-          coworking space Doha
+          coworking space Cairo
           EOF
               ;;
-            uk_eu_football_squash)
+            au_nz_sg_sports)
               cat <<'EOF' > queries.txt
-          football club London
-          5 a side football London
-          football academy Manchester
-          squash club London
-          squash club Manchester
-          squash club Berlin
-          squash club Munich
-          squash club Amsterdam
-          squash club Paris
-          squash club Madrid
-          squash club Milan
-          squash club Stockholm
-          squash club Zurich
-          tennis club Paris
-          tennis club Berlin
-          tennis club Munich
-          tennis club Amsterdam
-          tennis club Brussels
-          tennis club Lisbon
-          tennis club Barcelona
-          tennis club Rome
-          tennis club Vienna
-          tennis club Zurich
-          tennis club Stockholm
-          sports club London
-          EOF
-              ;;
-            eu_nordics_benelux)
-              cat <<'EOF' > queries.txt
-          padel club Valencia
-          padel club Seville
-          padel club Malaga
-          padel club Bilbao
-          padel club Zaragoza
-          padel club Lyon
-          padel club Marseille
-          padel club Nice
-          padel club Bordeaux
-          padel club Turin
-          padel club Florence
-          padel club Bologna
-          padel club Naples
-          padel club Rotterdam
-          padel club Utrecht
-          padel club Eindhoven
-          padel club Antwerp
-          padel club Ghent
-          padel club Gothenburg
-          padel club Malmo
-          padel club Copenhagen
-          padel club Aarhus
-          padel club Oslo
-          padel club Helsinki
-          padel club Zurich
+          padel club Sydney
+          padel club Melbourne
+          padel club Brisbane
+          padel club Perth
+          padel club Adelaide
+          padel club Auckland
+          padel club Singapore
+          padel club Kuala Lumpur
+          padel club Bangkok
+          gym Sydney
+          gym Melbourne
+          gym Brisbane
+          gym Perth
+          gym Auckland
+          gym Singapore
+          gym Kuala Lumpur
+          gym Hong Kong
+          gym Bangkok
+          tennis club Sydney
+          tennis club Melbourne
+          tennis club Singapore
+          pilates studio Sydney
+          pilates studio Melbourne
+          pilates studio Singapore
+          sports club Sydney
           EOF
               ;;
             *)
               cat <<'EOF' > queries.txt
-          padel club Madrid
-          padel club Barcelona
-          padel club London
-          padel club Manchester
-          padel club Milan
-          padel club Rome
-          padel club Amsterdam
-          padel club Stockholm
-          padel club Paris
-          padel club Lisbon
-          padel club Munich
-          padel club Brussels
-          tennis club London
-          tennis club Madrid
-          tennis club Milan
-          squash club London
-          padel club Dubai
-          padel club Abu Dhabi
-          padel club Riyadh
-          padel club Jeddah
-          padel club Doha
-          padel club Kuwait
-          padel club Manama
-          tennis club Dubai
-          tennis club Riyadh
+          padel club Miami
+          padel club Austin
+          padel club Los Angeles
+          padel club New York
+          padel club Houston
+          padel club Dallas
+          padel club Phoenix
+          padel club San Diego
+          padel club Chicago
+          padel club Atlanta
+          padel club Denver
+          padel club Toronto
+          pickleball club Miami
+          pickleball club Austin
+          pickleball club Los Angeles
+          pickleball club New York
+          pickleball club Houston
+          pickleball club Dallas
+          pickleball club Phoenix
+          pickleball club San Diego
+          pickleball club Chicago
+          pickleball club Denver
+          pickleball club Toronto
+          tennis club Miami
+          tennis club Austin
           EOF
               ;;
           esac
@@ -272,7 +272,7 @@ jobs:
       - name: Upload verified leads artifact
         uses: actions/upload-artifact@v4
         with:
-          name: bokd-verified-leads-${{ inputs.batch || 'eu_padel_tennis' }}
+          name: bokd-verified-leads-${{ inputs.batch || 'us_padel_pickleball' }}
           path: |
             out/verified_leads.csv
             out/verified_leads.json
